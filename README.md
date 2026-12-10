@@ -29,14 +29,24 @@ Strategy:
 - **Portfolio brakes.** No new buys once marked equity is 1.0% under its
   peak; at 1.75% the bot liquidates and stands down for the rest of the
   window, capping the drawdown term.
+- **Profit lock (v2).** Once total holdings reach +1.0% over the starting
+  1 BTC, liquidate everything and stand down for the rest of the window.
+  The drawdown term is measured from the running peak, so every trade taken
+  after a gain exists risks both score factors at once; banking the first
+  +1% keeps both. Distribution testing over regime-rotated and
+  block-resampled windows built from the practice data showed the v1 bot's
+  dev-window profit was one favourable ordering (median rotated window
+  0.9937, ~12% of rotations above 1.0); with the lock, ~91% of rotations
+  and ~61% of resampled windows finish above 1.0 at a median of ≈1.006.
+  Full reasoning in `STRATEGY.md`.
 - **Exact ledger.** The bot simulates the published ledger in BigInt
   (spend/quantity/fee flooring identical to the harness), so its sizing and
   brakes read the same equity the grader will compute.
 
-Measured on the dev window (kit `grade-local`): score **1.016994 BTC**,
-final BTC 1.026009, worst drawdown 0.8787%, 3 trades. A 27-configuration
-sweep plus structural variants, ranked by worst sub-window score rather than
-the headline number, selected these parameters; the bot never scored below
-1.000000 on any half or quarter of the dev window. Full detail in
-`STRESS.md`; `sim.py` is an exact replay simulator that reproduces the
+Measured on the dev window (kit `grade-local`): v2 scores **1.006404 BTC**,
+final BTC 1.010261, worst drawdown 0.3817%, 4 trades. That is deliberately
+lower than v1's 1.016994 on this single path — v1 rode the one ordering
+where the trend comes last; v2 is built for the unseen final window's
+distribution, not for this path. `STRESS.md` records the v1 stress work;
+`sim.py` is an exact replay simulator of the v1 chassis that reproduces its
 official grade to the unit.

@@ -1,53 +1,44 @@
-# Strategy — Patient Trend Ledger Bot
+# Strategy — Patient Trend Ledger Bot v2 (profit-lock candidate)
 
-## What decides each order
+Same chassis as the submitted v1, plus one rule. Everything below is exact integer
+ledger arithmetic mirrored from the published mechanics; signals use floating-point
+price ratios only.
 
-The bot answers every candle line for ETH, SOL and RAY with hold, except as
-follows. It keeps an exact BigInt simulation of the published ledger
-(balance, positions, pending fills at the next candle's open, 0.3% fees), so
-every decision is sized against the same total holdings E the grader uses.
+## Chassis (unchanged from v1)
 
-**Universe.** ETH and SOL only. RAY lines are always answered hold: in
-testing RAY added losses in choppy sub-windows under every threshold tried,
-including a doubled entry bar.
+- Universe: ETH and SOL against BTC. RAY is never traded: under every test it
+  subtracted score.
+- Start in cash. Buy 20% of total holdings (the protocol minimum) when an asset's
+  4-hour return exceeds +1.5% and its 8-hour return is positive.
+- Sell 100% of a position when its 5-hour momentum turns negative, when it falls
+  5% from its peak close while held, or after 24 hours held.
+- Portfolio brakes: at 1.0% equity drawdown from the running peak, no new buys;
+  at 1.75%, liquidate everything and stand down for the rest of the window.
 
-**Entry (per asset, only when flat and no order in flight).** Buy 20% of E
-(the minimum size) when both momentum conditions hold on that asset's
-closes:
+## The v2 rule: profit lock
 
-- 4-hour return (16 closes) above +1.5%, and
-- 8-hour return (32 closes) above 0.
+Once total holdings reach **+1.0% over the starting 1 BTC** (exact integer test:
+`E × 100 ≥ start × 101`, read on the same equity the brakes use), liquidate
+everything and stand down for the rest of the window — the same stand-down the
+hard brake uses, triggered by success instead of failure.
 
-**Exit (sell 100% of the position) when any of:**
+Why: the score is `final BTC × (1 − worst drawdown)`, and the drawdown is
+measured from the running peak, so every trade taken after a gain first exists
+risks both factors at once. Distribution testing over regime-rotated and
+block-resampled windows built from the practice data showed the v1 bot's
+practice-window profit (1.016994) was one favourable ordering of regimes: its
+median rotated window scored 0.9937 and only ~12% of rotations finished above
+1.0. Banking the first +1% and stopping converts that into a median banked gain:
+~91% of rotations and ~61% of block-resampled windows finish above 1.0, at a
+median of ≈1.006, in exchange for giving up the rare window where riding the
+trend to the end pays 1.02+. The lock level sits on a measured plateau
+(0.6–1.25% all behave alike); 0.4% was too tight (exit slippage banks a loss)
+and 1.5%+ banks too rarely.
 
-- 5-hour momentum (20 closes) turns negative — a slower exit than the
-  entry signal, deliberately: with a 0.3% fee per side, fast exits
-  whipsawed in testing (22 trades, score 0.9866 on the dev window);
-- the asset's close falls 5% from its peak close while held (trailing stop);
-- the position has been held 96 steps (24 h time stop);
-- the portfolio hard brake fires (below).
+## Practice-window grade
 
-**Portfolio brakes (drawdown protection).** The bot tracks marked equity
-against its peak at every line. At 1.0% below the peak it stops opening new
-positions; at 1.75% it liquidates everything and stands down for the rest
-of the window. Because the score is final BTC × (1 − worst drawdown), the
-drawdown term is defended first and balance growth second.
-
-## Why these parameters
-
-They were selected by a 27-configuration sweep plus structural variants,
-graded on the practice window with an exact replay simulator (validated to
-reproduce the official grade to the unit), and ranked by the *worst*
-sub-window score — halves and quarters — rather than the headline number,
-with a floor of 3 filled trades. The chosen configuration is the one that
-never scored below 1.000000 on any half or quarter of the dev window while
-still capturing the trending half. Dev-window result (official grader):
-score 1.016994 BTC, final BTC 1.026009, worst drawdown 0.8787%, 3 trades.
-
-## Known limits
-
-The bot trades rarely by design. In a final window without a sustained
-ETH or SOL trend against BTC it may place few trades; it needs at least
-one filled trade to be prize-eligible and is built to take only
-high-conviction ones. Nothing here fits the dev window's specific path:
-no parameter depends on dates, slots, or the dev window's prices.
+Official kit grader (process driver), full practice window: score **1.006404 BTC**,
+final BTC 1.010261, worst drawdown 0.3817%, 4 trades, bar met. Lower than v1's
+1.016994 on this single path — deliberately: v2 is built for the unseen final
+window's distribution, not for this path. Full comparison and method:
+`btc-ledger-max/report.md` in the build lab.

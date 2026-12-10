@@ -1,4 +1,6 @@
-// BTC Ledger bot v1: conservative trend-following with exact ledger simulation.
+// BTC Ledger bot v2: conservative trend-following with exact ledger simulation,
+// plus a profit lock (see LOCK_PROFIT below) added after distribution testing
+// showed the v1 design's dev-window profit was one favourable path ordering.
 //
 // Protocol (agent-fun/btc-ledger/v1): one JSON candle line in per asset per 15-minute step,
 // exactly one decision line out per line in. Prices are integer pBTC strings; all ledger
@@ -29,6 +31,12 @@ const TRAIL_STOP = 0.05; // sell if the asset falls 5% from its peak close while
 const MAX_HOLD_STEPS = 96; // 24h time stop
 const BRAKE_SOFT = 0.01; // equity 1.0% under peak: no new buys
 const BRAKE_HARD = 0.0175; // equity 1.75% under peak: liquidate and stand down
+const LOCK_PROFIT_PCT = 1; // profit lock: once total holdings reach +1% over the
+// start (e * 100 >= START * 101, exact integer test), liquidate everything and
+// stand down for the rest of the window. The score is final BTC x (1 - worst
+// drawdown from the running peak), so a banked gain that is never exposed again
+// keeps both factors: across resampled/regime-rotated windows this turns the
+// v1 bot's median losing outcome into a median banked gain (see the lab report).
 
 interface Pending {
   side: 'buy' | 'sell';
@@ -137,6 +145,7 @@ function decide(line: string): object {
   if (e > peakEquity) peakEquity = e;
   const dd = peakEquity > 0n ? Number(peakEquity - e) / Number(peakEquity) : 0;
   if (dd >= BRAKE_HARD) stoodDown = true;
+  if (e * 100n >= START_BTC * BigInt(100 + LOCK_PROFIT_PCT)) stoodDown = true; // profit lock
   caution = dd >= BRAKE_SOFT;
 
   if (SKIP.has(asset)) return HOLD;
